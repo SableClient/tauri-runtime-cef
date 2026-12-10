@@ -1,5 +1,6 @@
 //! Native Wayland app backed by a CEF Views top-level window.
 
+pub(crate) mod drag;
 mod webview;
 mod window;
 

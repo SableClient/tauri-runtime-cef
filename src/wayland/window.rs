@@ -366,6 +366,7 @@ wrap_browser_view_delegate! {
           log::error!("native Wayland browser view has no CEF window");
           return;
         };
+        super::drag::attach(window.clone());
         on_created(
           browser.clone(),
           NativeWindow {
@@ -381,8 +382,13 @@ wrap_browser_view_delegate! {
       &self,
       _browser_view: Option<&mut BrowserView>,
       popup_browser_view: Option<&mut BrowserView>,
-      _is_devtools: i32,
+      is_devtools: i32,
     ) -> i32 {
+      // DevTools (Ctrl+Shift+I, context menu) gets the default CEF Views window. Closing its
+      // browser from inside this callback, as done for other popups below, aborts the process.
+      if is_devtools != 0 {
+        return 0;
+      }
       // Sable has one top-level window. A popup policy can redirect navigation;
       // an allowed native popup is closed instead of creating a second window.
       if let Some(browser) = popup_browser_view.and_then(|view| view.browser())

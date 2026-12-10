@@ -55,6 +55,10 @@ pub(super) fn build<T: UserEvent>(
   mut pending: PendingWebview<T, CefRuntime<T>>,
 ) -> Option<(AppWebview, NativeWindow)> {
   pending.webview_attributes.drag_drop_handler_enabled = false;
+  pending
+    .webview_attributes
+    .initialization_scripts
+    .push(super::drag::drag_region_initialization_script());
   let scripts = initialization_scripts(&mut pending.webview_attributes);
   let uri_scheme_protocols: Arc<HashMap<String, Arc<Box<UriSchemeProtocolHandler>>>> = Arc::new(
     pending

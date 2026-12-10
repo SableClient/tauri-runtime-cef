@@ -82,6 +82,10 @@ wrap_client! {
 
   impl Client {
     fn drag_handler(&self) -> Option<DragHandler> {
+      #[cfg(target_os = "linux")]
+      if crate::config::native_wayland() {
+        return Some(crate::wayland::drag::draggable_regions_handler());
+      }
       self
         .drag_drop_handler_enabled
         .then(|| TauriCefDragHandler::new(self.drag_drop_state.clone()))
