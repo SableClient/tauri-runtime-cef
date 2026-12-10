@@ -57,6 +57,9 @@ pub struct CefConfig {
   pub cookieable_schemes: Vec<String>,
   /// Linux window system. Ignored on other platforms.
   pub linux_windowing: LinuxWindowing,
+  /// Wayland `app_id` and window class of the native Wayland window. Desktops match it against the
+  /// `.desktop` file (its name or `StartupWMClass`) to pick the taskbar icon. Defaults to `identifier`.
+  pub window_app_id: Option<String>,
 }
 
 impl Default for CefConfig {
@@ -72,6 +75,7 @@ impl Default for CefConfig {
       custom_schemes: vec!["tauri".into(), "ipc".into(), "asset".into()],
       cookieable_schemes: Vec::new(),
       linux_windowing: LinuxWindowing::X11,
+      window_app_id: None,
     }
   }
 }
