@@ -77,7 +77,10 @@ impl WindowConfig {
       visible: attrs.inner.visible,
       frameless: !attrs.inner.decorations,
       initial_scale_factor: scale_factor,
-      app_id: crate::config::config().identifier.clone(),
+      app_id: crate::config::config()
+        .window_app_id
+        .clone()
+        .unwrap_or_else(|| crate::config::config().identifier.clone()),
       emit: Arc::new(emit),
       resizable: attrs.inner.resizable,
       maximizable: buttons.contains(winit::window::WindowButtons::MAXIMIZE),
@@ -328,6 +331,20 @@ pub(crate) fn handle_window_message(
   }
 }
 
+/// A string for a field of a struct that CEF owns (an out parameter such as `LinuxWindowProperties`).
+///
+/// `CefString::from(&str)` is owned by Rust, and such a string converts to an *empty* `cef_string_t` when the
+/// struct is handed back to CEF, so a plain assignment silently sets nothing (the window then gets an empty
+/// Wayland `app_id`). Allocate the string with CEF's allocator instead and let the struct own it; CEF clears it
+/// together with the struct.
+fn cef_string_owned_by_cef(value: &str) -> CefString {
+  let mut raw: sys::_cef_string_utf16_t = unsafe { std::mem::zeroed() };
+  unsafe {
+    sys::cef_string_utf8_to_utf16(value.as_ptr().cast(), value.len(), &mut raw);
+  }
+  CefString::from(raw)
+}
+
 fn cef_dimension(value: u32, scale: f64) -> i32 {
   (value as f64 / scale).round().max(1.0) as i32
 }
@@ -366,6 +383,7 @@ wrap_browser_view_delegate! {
           log::error!("native Wayland browser view has no CEF window");
           return;
         };
+        super::drag::attach(window.clone());
         on_created(
           browser.clone(),
           NativeWindow {
@@ -381,8 +399,13 @@ wrap_browser_view_delegate! {
       &self,
       _browser_view: Option<&mut BrowserView>,
       popup_browser_view: Option<&mut BrowserView>,
-      _is_devtools: i32,
+      is_devtools: i32,
     ) -> i32 {
+      // DevTools (Ctrl+Shift+I, context menu) gets the default CEF Views window. Closing its
+      // browser from inside this callback, as done for other popups below, aborts the process.
+      if is_devtools != 0 {
+        return 0;
+      }
       // Sable has one top-level window. A popup policy can redirect navigation;
       // an allowed native popup is closed instead of creating a second window.
       if let Some(browser) = popup_browser_view.and_then(|view| view.browser())
@@ -486,7 +509,11 @@ wrap_window_delegate! {
       properties: Option<&mut LinuxWindowProperties>,
     ) -> i32 {
       let Some(properties) = properties else { return 0 };
-      properties.wayland_app_id = CefString::from(self.config.app_id.as_str());
+      // CEF copies every field into the widget, so an empty `wm_class_*` would override the app id
+      // on Chromium versions that derive the Wayland app id from the window class.
+      properties.wayland_app_id = cef_string_owned_by_cef(&self.config.app_id);
+      properties.wm_class_class = cef_string_owned_by_cef(&self.config.app_id);
+      properties.wm_class_name = cef_string_owned_by_cef(&self.config.app_id);
       1
     }
   }
