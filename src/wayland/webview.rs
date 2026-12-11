@@ -219,7 +219,24 @@ fn browser_view(child: &AppWebview) -> Option<BrowserView> {
   browser_view_get_for_browser(Some(&mut child.browser.clone()))
 }
 
+/// Gives keyboard focus to the page, but only while the native window is really active.
+///
+/// CEF turns `BrowserView::request_focus` into `Widget::Activate()`, which on Wayland is an
+/// `xdg_activation` request. Focus events reach us through a queue, so by the time one is handled
+/// the window may already be deactivated. That happens when the compositor minimizes it (a click on
+/// the dock icon): Chromium does not know the window is minimized then, and CEF's own "do not
+/// activate a minimized widget" guard does not fire. Activating an unfocused window makes
+/// GNOME/Mutter flag it as demanding attention (a notification, a bouncing dock icon).
+pub(super) fn can_take_focus(child: &AppWebview) -> bool {
+  browser_view(child)
+    .and_then(|view| view.window())
+    .is_some_and(|window| window.is_active() != 0 && window.is_minimized() == 0)
+}
+
 pub(super) fn take_focus(child: &AppWebview) {
+  if !can_take_focus(child) {
+    return;
+  }
   if let Some(view) = browser_view(child) {
     view.request_focus();
   }
@@ -268,8 +285,10 @@ pub(super) fn handle_message(
     }
     WebviewMessage::SetPosition(_) | WebviewMessage::SetSize(_) | WebviewMessage::SetBounds(_) => {}
     WebviewMessage::SetFocus => {
-      child.host.set_focus(1);
-      take_focus(child);
+      if can_take_focus(child) {
+        child.host.set_focus(1);
+        take_focus(child);
+      }
     }
     WebviewMessage::Reparent(target, tx) => {
       _ = tx.send(if target == window_id {

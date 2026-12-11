@@ -290,8 +290,12 @@ impl<T: UserEvent> App<T> {
         window.reported_focus = focused;
         log::debug!("native-wayland focus changed: window={window_id:?} focused={focused}");
         if let Some(child) = &window.child {
-          child.host.set_focus(i32::from(focused));
-          if focused {
+          // The event may be stale: the compositor can have minimized or deactivated the window
+          // since. Focusing then would activate it and make the shell flag it as needing attention.
+          if !focused {
+            child.host.set_focus(0);
+          } else if webview::can_take_focus(child) {
+            child.host.set_focus(1);
             webview::take_focus(child);
           }
         }
